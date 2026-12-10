@@ -1,0 +1,1959 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SmartBox - Trạm Tìm Đồ Sinh Viên</title>
+  <meta name="claude:search" content="SmartBox là web app tìm đồ thất lạc cho sinh viên: báo mất đồ, xem đồ đang nằm trong các hộp trong suốt ở từng tòa nhà, báo nhặt được đồ và nhận voucher căng-tin. Có mã QR để dán lên hộp. Giao diện mobile, dữ liệu chia sẻ Firestore." />
+
+  <!-- Font Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brandBlue: '#0284c7',
+            brandTeal: '#0d9488',
+            brandOrange: '#f97316',
+          },
+          boxShadow: {
+            app: '0 20px 50px -12px rgba(15, 23, 42, 0.18)',
+            soft: '0 4px 20px -2px rgba(15, 23, 42, 0.06)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- QRCodeJS CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    :root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes slideDownPop {
+      from { opacity: 0; transform: translate(-50%, -24px) scale(0.96); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+    .animate-push {
+      animation: slideDownPop 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .voucher-notch-left,
+    .voucher-notch-right {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      background-color: #f8fafc;
+      border-radius: 9999px;
+      top: 56%;
+      transform: translateY(-50%);
+      z-index: 10;
+    }
+    .voucher-notch-left { left: -11px; }
+    .voucher-notch-right { right: -11px; }
+  </style>
+</head>
+<body class="bg-slate-200/80 font-sans text-slate-800 antialiased selection:bg-sky-200">
+
+  <!-- Khung ứng dụng Mobile-First căn giữa trên máy tính -->
+  <div id="app-shell" class="relative mx-auto flex min-h-screen w-full max-w-md flex-col bg-slate-50 md:my-4 md:min-h-[calc(100vh-2rem)] md:rounded-[2rem] md:border md:border-slate-200/90 md:shadow-app overflow-x-hidden">
+
+    <!-- ==================== HEADER ==================== -->
+    <header class="sticky top-0 z-30 border-b border-slate-100 bg-white/90 px-4 py-3 backdrop-blur-md md:rounded-t-[2rem]">
+      <div class="flex items-center justify-between gap-2">
+        <button onclick="switchTab('home')" class="flex items-center gap-2.5 text-left focus:outline-none">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-teal-500 text-white shadow-md shadow-sky-200">
+            <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-base font-extrabold tracking-tight text-slate-900 leading-none">SmartBox</h1>
+              <span class="rounded-full bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-teal-700 border border-teal-100">SV</span>
+            </div>
+            <p class="mt-0.5 text-[11px] font-medium text-slate-500">Trạm Tìm Đồ Sinh Viên</p>
+          </div>
+        </button>
+
+        <div class="flex items-center gap-2">
+          <button onclick="openQrModal()" class="flex items-center gap-1.5 rounded-xl bg-sky-50 px-3 py-2 text-xs font-bold text-sky-700 border border-sky-100 transition hover:bg-sky-100 active:scale-95">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 14.625h2.25v2.25H13.5v-2.25zm4.5 0h2.25v2.25H18v-2.25zm-4.5 4.5h2.25v2.25H13.5v-2.25zm4.5 0h2.25v2.25H18v-2.25z" />
+            </svg>
+            <span>Mã QR</span>
+          </button>
+
+          <button onclick="openNotifModal()" class="relative flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition hover:bg-slate-200 active:scale-95" aria-label="Thông báo">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+            </svg>
+            <span id="notif-badge" class="hidden absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-extrabold text-white ring-2 ring-white">0</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== NỘI DUNG CHÍNH ==================== -->
+    <main class="flex-1 px-4 pt-4 pb-24">
+
+      <!-- ==================== 1. MÀN HÌNH TRANG CHỦ ==================== -->
+      <section id="view-home" class="space-y-5 animate-fade-up">
+        <div class="rounded-3xl bg-gradient-to-br from-sky-600 via-sky-500 to-teal-500 p-5 text-white shadow-lg shadow-sky-200/70">
+          <div class="flex items-start justify-between">
+            <div>
+              <span class="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-sm">
+                <span class="h-2 w-2 rounded-full bg-emerald-300 animate-pulse"></span>
+                Hệ thống hộp thông minh 24/7
+              </span>
+              <h2 class="mt-2.5 text-xl font-extrabold leading-snug">Đồ thất lạc trong trường?<br />Tìm nhanh trong 15 giây!</h2>
+            </div>
+          </div>
+          <p class="mt-2 text-xs text-sky-50/95 leading-relaxed">
+            Kết nối trực tiếp giữa các hộp thu gom trong suốt tại sảnh tòa nhà, bảo vệ và điện thoại của bạn.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3.5">
+          <button onclick="openLostTab('report')" class="group relative flex items-center gap-4 overflow-hidden rounded-3xl bg-gradient-to-r from-blue-600 to-sky-500 p-5 text-left text-white shadow-md shadow-blue-200 transition hover:shadow-lg active:scale-[0.98]">
+            <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm transition group-hover:scale-105">
+              <svg class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+              </svg>
+            </div>
+            <div class="flex-1">
+              <div class="text-lg font-extrabold tracking-tight">Tôi bị mất đồ</div>
+              <p class="mt-0.5 text-xs text-blue-50/90">Quét đồ trong hộp & nhận báo ngay qua Zalo / Web</p>
+            </div>
+            <svg class="h-6 w-6 shrink-0 text-white/80 transition group-hover:translate-x-1" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+            </svg>
+          </button>
+
+          <button onclick="switchTab('found')" class="group relative flex items-center gap-4 overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-500 to-teal-500 p-5 text-left text-white shadow-md shadow-teal-200 transition hover:shadow-lg active:scale-[0.98]">
+            <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm transition group-hover:scale-105">
+              <svg class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 11.25v8.25a1.5 1.5 0 01-1.5 1.5H5.25a1.5 1.5 0 01-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 109.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1114.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
+              </svg>
+            </div>
+            <div class="flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-lg font-extrabold tracking-tight">Tôi nhặt được đồ</span>
+              </div>
+              <div class="mt-1 inline-flex items-center gap-1 rounded-full bg-orange-500 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-sm">
+                <span>🎟️</span>
+                <span>Nhận Voucher Căng-tin</span>
+              </div>
+              <p class="mt-1 text-xs text-emerald-50/95">Chụp ảnh & thả vào hộp chỉ mất 5 giây</p>
+            </div>
+            <svg class="h-6 w-6 shrink-0 text-white/80 transition group-hover:translate-x-1" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="rounded-2xl border border-sky-200/80 bg-sky-50/80 p-4 shadow-sm">
+          <div class="flex items-start gap-3">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-sky-600 shadow-sm border border-sky-100">
+              <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </div>
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wide text-sky-800">Thiết kế hộp mica trong suốt 1 chiều</h3>
+              <p class="mt-1 text-xs leading-relaxed text-slate-600">
+                Hộp thu gom được làm trong suốt — Nếu người nhặt vội không quét QR mà thả thẳng đồ vào, bạn vẫn có thể quan sát trực tiếp qua các hộp tại sảnh từng tòa nhà.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="mb-3 flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Đồ mới thả vào hộp</h3>
+              <p class="text-[11px] text-slate-500">Đồng bộ trực tiếp qua Firestore (không cần tải lại)</p>
+            </div>
+            <button onclick="openLostTab('browse')" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-sky-600 transition hover:bg-sky-50">
+              Xem tất cả (<span id="home-item-count">0</span>)
+            </button>
+          </div>
+
+          <div id="home-items-list" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 2. MÀN HÌNH TÔI BỊ MẤT ĐỒ ==================== -->
+      <section id="view-lost" class="hidden space-y-4 animate-fade-up">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Tìm đồ thất lạc</h2>
+            <p class="text-xs text-slate-500">Tự động quét hoặc lọc trực tiếp các hộp</p>
+          </div>
+          <span class="rounded-full bg-blue-100 px-3 py-1 text-[11px] font-bold text-blue-700">Mất đồ</span>
+        </div>
+
+        <div class="grid grid-cols-2 rounded-2xl bg-slate-200/75 p-1">
+          <button id="subtab-lost-report" onclick="setLostSubTab('report')" class="rounded-xl py-2.5 text-xs font-bold transition">
+            🔍 Báo mất & Quét
+          </button>
+          <button id="subtab-lost-browse" onclick="setLostSubTab('browse')" class="rounded-xl py-2.5 text-xs font-bold transition">
+            📦 Tất cả đồ trong hộp
+          </button>
+        </div>
+
+        <div id="lost-panel-report" class="space-y-4">
+          <form id="form-lost" onsubmit="handleLostSubmit(event)" class="space-y-4 rounded-3xl bg-white p-4 shadow-soft border border-slate-100">
+            <div>
+              <label class="mb-2 block text-xs font-bold text-slate-700">1. Bạn bị mất món đồ gì? <span class="text-rose-500">*</span></label>
+              <div id="lost-type-grid" class="grid grid-cols-2 gap-2 sm:grid-cols-3"></div>
+            </div>
+
+            <div>
+              <label class="mb-2 block text-xs font-bold text-slate-700">2. Khu vực / Tòa nhà nghi bị mất <span class="text-rose-500">*</span></label>
+              <div id="lost-building-grid" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div>
+              <label for="lost-desc" class="mb-1.5 block text-xs font-bold text-slate-700">3. Mô tả ngắn (tùy chọn)</label>
+              <input id="lost-desc" type="text" placeholder="VD: Thẻ xe màu xanh đuôi 482, hoặc Casio có dán sticker mèo..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-100" />
+            </div>
+
+            <div class="rounded-2xl bg-slate-50 p-3.5 border border-slate-100 space-y-3">
+              <p class="text-xs font-bold text-slate-700">4. Kênh nhận thông báo khi có người thả đồ</p>
+
+              <label class="flex items-start gap-2.5 cursor-pointer">
+                <input id="lost-channel-zalo" type="checkbox" checked onchange="toggleZaloPhoneInput()" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
+                <div class="flex-1">
+                  <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    Thông báo qua Zalo
+                    <span class="rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-extrabold text-white">Zalo OA</span>
+                  </span>
+                  <p class="text-[11px] text-slate-500">Nhận tin nhắn kèm ảnh ngay khi khớp đồ</p>
+                </div>
+              </label>
+
+              <div id="zalo-phone-wrap" class="pl-6">
+                <input id="lost-zalo-phone" type="tel" placeholder="Nhập SĐT Zalo (VD: 0987 654 321)" class="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+              </div>
+
+              <label class="flex items-start gap-2.5 cursor-pointer">
+                <input id="lost-channel-web" type="checkbox" checked class="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
+                <div class="flex-1">
+                  <span class="text-xs font-bold text-slate-800">Thông báo trực tiếp trên Web</span>
+                  <p class="text-[11px] text-slate-500">Hiển thị chuông báo và popup trên ứng dụng</p>
+                </div>
+              </label>
+            </div>
+
+            <p id="lost-form-error" class="hidden rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600 border border-rose-100"></p>
+
+            <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-sky-500 py-3.5 text-sm font-extrabold text-white shadow-md shadow-blue-200 transition hover:brightness-105 active:scale-[0.98]">
+              <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+              </svg>
+              <span>Tìm ngay & Đăng ký thông báo</span>
+            </button>
+          </form>
+
+          <div id="lost-result-box" class="hidden space-y-3 animate-fade-up"></div>
+        </div>
+
+        <div id="lost-panel-browse" class="hidden space-y-4">
+          <div class="rounded-2xl bg-white p-3.5 shadow-soft border border-slate-100 space-y-3">
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="filter-building" class="mb-1 block text-[11px] font-bold text-slate-600">Lọc theo Tòa nhà</label>
+                <select id="filter-building" onchange="renderBrowseItems()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none">
+                  <option value="ALL">Tất cả tòa nhà</option>
+                  <option value="Tòa A1">Tòa A1</option>
+                  <option value="Tòa A2">Tòa A2</option>
+                  <option value="Tòa A3">Tòa A3</option>
+                  <option value="Bãi xe">Bãi xe</option>
+                  <option value="Thư viện">Thư viện</option>
+                </select>
+              </div>
+              <div>
+                <label for="filter-type" class="mb-1 block text-[11px] font-bold text-slate-600">Lọc theo Loại đồ</label>
+                <select id="filter-type" onchange="renderBrowseItems()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none">
+                  <option value="ALL">Tất cả loại đồ</option>
+                </select>
+              </div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500">
+              <span>Đang hiển thị <strong id="browse-count" class="text-slate-800">0</strong> món đồ trong các hộp</span>
+              <button onclick="resetBrowseFilters()" class="font-bold text-sky-600 hover:underline">Xóa bộ lọc</button>
+            </div>
+          </div>
+
+          <div id="browse-items-list" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 3. MÀN HÌNH TÔI NHẶT ĐƯỢC ĐỒ ==================== -->
+      <section id="view-found" class="hidden space-y-4 animate-fade-up">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Báo nhặt được đồ</h2>
+            <p class="text-xs text-slate-500">Điền nhanh 5 giây — Nhận ngay Voucher Căng-tin</p>
+          </div>
+          <span class="rounded-full bg-orange-100 px-3 py-1 text-[11px] font-bold text-orange-600 border border-orange-200">🎟️ +1 Voucher</span>
+        </div>
+
+        <form id="form-found" onsubmit="handleFoundSubmit(event)" class="space-y-4 rounded-3xl bg-white p-4 shadow-soft border border-slate-100">
+          <div>
+            <label class="mb-2 block text-xs font-bold text-slate-700">1. Bạn nhặt được món đồ gì? <span class="text-rose-500">*</span></label>
+            <div id="found-type-grid" class="grid grid-cols-2 gap-2 sm:grid-cols-3"></div>
+          </div>
+
+          <div>
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <label class="text-xs font-bold text-slate-700">2. Ảnh chụp món đồ <span class="text-rose-500">*</span></label>
+              <button type="button" onclick="useDemoPhoto()" class="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 border border-amber-200 transition hover:bg-amber-100 active:scale-95">
+                <span>✨</span>
+                <span>Dùng ảnh mẫu</span>
+              </button>
+            </div>
+
+            <div class="relative overflow-hidden rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 transition hover:border-teal-400">
+              <input id="found-photo-input" type="file" accept="image/*" capture="environment" onchange="handlePhotoUpload(event)" class="hidden" />
+
+              <div id="photo-empty-state" onclick="document.getElementById('found-photo-input').click()" class="flex cursor-pointer flex-col items-center justify-center px-4 py-6 text-center">
+                <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-600 mb-2">
+                  <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
+                  </svg>
+                </div>
+                <p class="text-xs font-bold text-slate-700">Chạm để chụp ảnh hoặc chọn từ thư viện</p>
+                <p class="mt-0.5 text-[11px] text-slate-400">Tự nén tối đa 720px • Hoặc nhấn "Dùng ảnh mẫu"</p>
+              </div>
+
+              <div id="photo-preview-state" class="hidden relative">
+                <img id="found-photo-preview" src="" alt="Ảnh xem trước" class="h-44 w-full object-cover" />
+                <div class="absolute bottom-2 right-2 flex gap-1.5">
+                  <button type="button" onclick="document.getElementById('found-photo-input').click()" class="rounded-lg bg-slate-900/75 px-2.5 py-1.5 text-[11px] font-bold text-white backdrop-blur-sm">Đổi ảnh</button>
+                  <button type="button" onclick="clearPhotoPreview()" class="rounded-lg bg-rose-600/90 px-2.5 py-1.5 text-[11px] font-bold text-white backdrop-blur-sm">Xóa</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="mb-2 block text-xs font-bold text-slate-700">3. Bạn thả đồ vào hộp nào? <span class="text-rose-500">*</span></label>
+            <div id="found-box-list" class="space-y-2"></div>
+          </div>
+
+          <div>
+            <label for="found-note" class="mb-1.5 block text-xs font-bold text-slate-700">4. Ghi chú ngắn (tùy chọn)</label>
+            <input id="found-note" type="text" placeholder="VD: Nhặt được ở hành lang tầng 3, mình đã che bớt số cuối..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-100" />
+          </div>
+
+          <p id="found-form-error" class="hidden rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600 border border-rose-100"></p>
+
+          <button id="btn-submit-found" type="submit" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 py-3.5 text-sm font-extrabold text-white shadow-md shadow-teal-200 transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60">
+            <span>🎁</span>
+            <span>Gửi thông tin & Nhận Voucher</span>
+          </button>
+        </form>
+
+        <div id="found-success-screen" class="hidden space-y-4 animate-fade-up">
+          <div class="rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 p-5 text-center text-white shadow-lg">
+            <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/20 text-3xl backdrop-blur-sm">🎉</div>
+            <h3 class="mt-3 text-lg font-extrabold">Cảm ơn tấm lòng của bạn!</h3>
+            <p class="mt-1 text-xs text-emerald-50">
+              Thông tin món đồ đã được chia sẻ lên trạm SmartBox. Chúc bạn một ngày học tập thật vui!
+            </p>
+          </div>
+
+          <div id="voucher-ticket-container"></div>
+
+          <div class="rounded-2xl border border-sky-200 bg-sky-50/90 p-4 space-y-3">
+            <div class="flex items-start gap-2.5">
+              <span class="text-lg leading-none">🔔</span>
+              <div>
+                <h4 id="match-alert-heading" class="text-xs font-extrabold text-sky-900">Hệ thống đã sẵn sàng báo cho chủ nhân!</h4>
+                <p id="match-alert-sub" class="mt-0.5 text-[11px] text-sky-700 leading-relaxed">
+                  Bấm nút bên dưới để xem trước hiệu ứng thông báo đẩy trên Web và tin nhắn Zalo OA gửi đến bạn bị mất đồ.
+                </p>
+              </div>
+            </div>
+            <button type="button" onclick="triggerDemoLostAlert()" class="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.98]">
+              <span>📲</span>
+              <span>Xem trước thông báo gửi đến người mất</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" onclick="resetFoundForm()" class="rounded-2xl border border-slate-200 bg-white py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50">
+              + Báo thêm đồ khác
+            </button>
+            <button type="button" onclick="switchTab('home')" class="rounded-2xl bg-slate-900 py-3 text-xs font-bold text-white transition hover:bg-slate-800">
+              Về Trang chủ
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 4. MÀN HÌNH VÍ VOUCHER ==================== -->
+      <section id="view-vouchers" class="hidden space-y-4 animate-fade-up">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Ví Voucher Căng-tin</h2>
+            <p class="text-xs text-slate-500">Quà tri ân sinh viên trung thực trả đồ</p>
+          </div>
+          <span id="voucher-wallet-count" class="rounded-full bg-orange-100 px-3 py-1 text-xs font-extrabold text-orange-600">0 mã</span>
+        </div>
+
+        <div id="voucher-wallet-list" class="space-y-4"></div>
+      </section>
+
+    </main>
+
+    <!-- ==================== THANH ĐIỀU HƯỚNG DƯỚI CÙNG (BOTTOM NAV) ==================== -->
+    <nav class="fixed bottom-0 left-1/2 z-30 w-full max-w-md -translate-x-1/2 border-t border-slate-200/80 bg-white/95 px-2 py-2 backdrop-blur-md md:rounded-b-[2rem]">
+      <div class="grid grid-cols-4 gap-1">
+        <button id="nav-home" onclick="switchTab('home')" class="nav-btn flex flex-col items-center justify-center rounded-xl py-1.5 text-[11px] font-bold transition">
+          <svg class="mb-0.5 h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
+          </svg>
+          <span>Trang chủ</span>
+        </button>
+
+        <button id="nav-lost" onclick="openLostTab('report')" class="nav-btn flex flex-col items-center justify-center rounded-xl py-1.5 text-[11px] font-bold transition">
+          <svg class="mb-0.5 h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+          </svg>
+          <span>Mất đồ</span>
+        </button>
+
+        <button id="nav-found" onclick="switchTab('found')" class="nav-btn flex flex-col items-center justify-center rounded-xl py-1.5 text-[11px] font-bold transition">
+          <svg class="mb-0.5 h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v6m3-3H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>Nhặt đồ</span>
+        </button>
+
+        <button id="nav-vouchers" onclick="switchTab('vouchers')" class="nav-btn flex flex-col items-center justify-center rounded-xl py-1.5 text-[11px] font-bold transition">
+          <svg class="mb-0.5 h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z" />
+          </svg>
+          <span>Voucher</span>
+        </button>
+      </div>
+    </nav>
+
+  </div>
+
+  <!-- ==================== MODAL 1: MÃ QR DÁN HỘP ==================== -->
+  <div id="modal-qr" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl animate-fade-up">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">Mã QR Trạm SmartBox</h3>
+          <p class="text-[11px] text-slate-500">In mã này dán lên hộp thu gom trong suốt</p>
+        </div>
+        <button onclick="closeModal('modal-qr')" class="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200">✕</button>
+      </div>
+
+      <div class="mt-4 flex flex-col items-center rounded-2xl border-2 border-dashed border-sky-200 bg-sky-50/50 p-4">
+        <span class="mb-2 rounded-full bg-sky-600 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">Quét thả đồ - Nhận Voucher</span>
+        <div id="qrcode-canvas-wrap" class="flex items-center justify-center rounded-2xl bg-white p-3 shadow-sm border border-slate-100 min-h-[192px] min-w-[192px]"></div>
+        <p id="qr-current-url-label" class="mt-2 max-w-full truncate text-[11px] font-medium text-slate-500"></p>
+      </div>
+
+      <div class="mt-4 space-y-2">
+        <label for="qr-custom-url" class="block text-xs font-bold text-slate-700">Đường dẫn trang web (có thể sửa link triển khai thật):</label>
+        <div class="flex gap-2">
+          <input id="qr-custom-url" type="url" placeholder="https://..." class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-sky-500 focus:bg-white focus:outline-none" />
+          <button onclick="regenerateQrFromInput()" class="shrink-0 rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-sky-700 active:scale-95">Tạo lại</button>
+        </div>
+      </div>
+
+      <div class="mt-4 grid grid-cols-2 gap-2.5">
+        <button onclick="copyQrUrl()" class="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100">
+          <span>📋</span>
+          <span>Sao chép link</span>
+        </button>
+        <button onclick="downloadQrPoster()" class="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-600 to-teal-500 py-2.5 text-xs font-bold text-white shadow-sm transition hover:brightness-105 active:scale-95">
+          <span>⬇️</span>
+          <span>Tải ảnh QR in</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: THÔNG BÁO & CÀI ĐẶT DEMO ==================== -->
+  <div id="modal-notif" class="fixed inset-0 z-50 hidden items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-4">
+    <div class="flex max-h-[85vh] w-full max-w-md flex-col rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl animate-fade-up">
+      <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">Thông báo của bạn</h3>
+          <p class="text-[11px] text-slate-500">Cập nhật khớp đồ & tiện ích demo</p>
+        </div>
+        <button onclick="closeModal('modal-notif')" class="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200">✕</button>
+      </div>
+
+      <div id="notif-list" class="flex-1 space-y-2.5 overflow-y-auto p-4"></div>
+
+      <div class="border-t border-slate-100 bg-slate-50/90 p-4 rounded-b-3xl space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-slate-500">Tiện ích quay video / thuyết trình</span>
+          <button onclick="markAllNotificationsRead()" class="text-[11px] font-bold text-sky-600 hover:underline">Đánh dấu đã đọc</button>
+        </div>
+
+        <div id="reset-demo-default">
+          <button onclick="showResetConfirm()" class="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-white py-2.5 text-xs font-bold text-rose-600 transition hover:bg-rose-50">
+            <span>🔄</span>
+            <span>Đặt lại dữ liệu mẫu ban đầu</span>
+          </button>
+        </div>
+
+        <div id="reset-demo-confirm" class="hidden rounded-xl border border-rose-200 bg-rose-50 p-3 space-y-2">
+          <p class="text-xs font-semibold text-rose-800 text-center">Xóa dữ liệu chia sẻ trên Firestore và khôi phục dữ liệu mẫu?</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="hideResetConfirm()" class="rounded-lg bg-white py-2 text-xs font-bold text-slate-600 border border-slate-200">Hủy</button>
+            <button id="btn-confirm-reset" onclick="confirmResetDemoData()" class="rounded-lg bg-rose-600 py-2 text-xs font-bold text-white">Đồng ý đặt lại</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: CHI TIẾT MÓN ĐỒ TRONG HỘP ==================== -->
+  <div id="modal-item" class="fixed inset-0 z-50 hidden items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-4">
+    <div class="w-full max-w-md overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl animate-fade-up">
+      <div class="relative">
+        <img id="detail-img" src="" alt="Hình ảnh món đồ" class="h-52 w-full object-cover bg-slate-100" />
+        <button onclick="closeModal('modal-item')" class="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900/60 text-white backdrop-blur-sm hover:bg-slate-900">✕</button>
+        <span id="detail-badge" class="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-sky-700 shadow-sm"></span>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <h3 id="detail-title" class="text-lg font-extrabold text-slate-900"></h3>
+          <p id="detail-time" class="mt-0.5 text-xs text-slate-500"></p>
+        </div>
+
+        <div class="space-y-2 rounded-2xl bg-slate-50 p-3.5 border border-slate-100 text-xs">
+          <div class="flex items-start gap-2">
+            <span class="shrink-0 text-base">📍</span>
+            <div>
+              <p class="font-bold text-slate-700">Vị trí đang lưu giữ:</p>
+              <p id="detail-box" class="font-semibold text-sky-700 mt-0.5"></p>
+            </div>
+          </div>
+          <div class="flex items-start gap-2 pt-1.5 border-t border-slate-200/60">
+            <span class="shrink-0 text-base">📝</span>
+            <div>
+              <p class="font-bold text-slate-700">Ghi chú từ người nhặt:</p>
+              <p id="detail-note" class="text-slate-600 mt-0.5"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-emerald-50 p-3.5 border border-emerald-100">
+          <p class="text-xs font-bold text-emerald-800">Hướng dẫn nhận lại đồ:</p>
+          <ol class="mt-1 list-decimal pl-4 text-[11px] leading-relaxed text-emerald-700 space-y-0.5">
+            <li>Đến đúng vị trí <strong>hộp trong suốt</strong> trên để quan sát xác nhận đúng đồ của bạn.</li>
+            <li>Liên hệ <strong>Phòng Bảo vệ / Trực sảnh</strong> ngay cạnh hộp và xuất trình Thẻ SV / CCCD / Biển số xe để mở hộp nhận lại.</li>
+          </ol>
+        </div>
+
+        <button onclick="closeModal('modal-item')" class="w-full rounded-2xl bg-slate-900 py-3 text-xs font-extrabold text-white transition hover:bg-slate-800">
+          Đã hiểu, đóng lại
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POPUP MÔ PHỎNG THÔNG BÁO ZALO OA ==================== -->
+  <div id="zalo-popup" class="fixed top-4 left-1/2 z-[60] hidden w-[calc(100%-1.5rem)] max-w-sm -translate-x-1/2 rounded-2xl border border-blue-200 bg-white p-3.5 shadow-2xl animate-push">
+    <div class="flex items-start gap-3">
+      <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0068FF] text-sm font-black tracking-tighter text-white shadow-sm">
+        Zalo
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center justify-between gap-2">
+          <p class="truncate text-xs font-extrabold text-slate-900">Zalo - Trạm Tìm Đồ Sinh Viên</p>
+          <span class="shrink-0 text-[10px] font-medium text-slate-400">Vừa xong</span>
+        </div>
+        <p id="zalo-popup-text" class="mt-1 text-xs leading-snug text-slate-700"></p>
+        <div class="mt-2.5 flex items-center gap-2">
+          <button id="zalo-popup-action" class="rounded-lg bg-[#0068FF] px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-blue-700">
+            Xem ảnh ngay
+          </button>
+          <button onclick="closeZaloPopup()" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-200">
+            Đóng
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== THÔNG BÁO ĐẨY TRÊN WEB (TOAST) ==================== -->
+  <div id="web-toast" class="fixed bottom-20 left-1/2 z-[55] hidden w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-center gap-2.5 rounded-2xl bg-slate-900/95 px-4 py-3 text-xs font-semibold text-white shadow-xl backdrop-blur-md">
+    <span id="web-toast-icon" class="text-base shrink-0">🔔</span>
+    <span id="web-toast-text" class="flex-1 leading-snug"></span>
+  </div>
+
+  <!-- ==================== JAVASCRIPT LOGIC (FIREBASE FIRESTORE + LOCALSTORAGE) ==================== -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      onSnapshot,
+      query,
+      orderBy,
+      limit,
+      getDocs,
+      writeBatch,
+      doc
+    } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+
+    // 1. CẤU HÌNH FIREBASE & DỮ LIỆU
+    const firebaseConfig = {
+      apiKey: "AIzaSyBNDrBdnUZEFp0H0QeMi-28prE2_ttG4Z8",
+      authDomain: "smart-box-ptit.firebaseapp.com",
+      projectId: "smart-box-ptit",
+      storageBucket: "smart-box-ptit.firebasestorage.app",
+      messagingSenderId: "437846745519",
+      appId: "1:437846745519:web:1bf84529f4ec651ee50f5a"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const FOUND_COLLECTION = 'found_items';
+
+    // Dữ liệu cá nhân lưu riêng trên máy từng người (Báo mất, Thông báo, Voucher)
+    const STORAGE_KEYS = {
+      LOST_REQUESTS: 'smartbox_lost_requests_v1',
+      NOTIFICATIONS: 'smartbox_notifications_v1',
+      VOUCHERS: 'smartbox_vouchers_v1',
+    };
+
+    const ITEM_TYPES = [
+      { id: 'Thẻ xe', label: 'Thẻ xe', icon: '🪪', color: '#0284c7', bg: '#e0f2fe' },
+      { id: 'Thẻ sinh viên', label: 'Thẻ sinh viên', icon: '🎓', color: '#2563eb', bg: '#dbeafe' },
+      { id: 'Chìa khóa', label: 'Chìa khóa', icon: '🔑', color: '#d97706', bg: '#fef3c7' },
+      { id: 'Máy tính cầm tay', label: 'Máy tính cầm tay', icon: '🧮', color: '#475569', bg: '#f1f5f9' },
+      { id: 'Tai nghe / Sạc', label: 'Tai nghe / Sạc', icon: '🎧', color: '#7c3aed', bg: '#ede9fe' },
+      { id: 'Bình nước / Ô', label: 'Bình nước / Ô', icon: '☂️', color: '#0d9488', bg: '#ccfbf1' },
+      { id: 'Khác', label: 'Khác', icon: '🎒', color: '#db2777', bg: '#fce7f3' },
+    ];
+
+    const BUILDINGS = [
+      'Tòa A1', 'Tòa A2', 'Tòa A3', 'Thư viện', 'Bãi xe', 'Căng-tin', 'Sân trường'
+    ];
+
+    const BOX_LOCATIONS = [
+      { id: 'Hộp trong suốt - Sảnh tầng 1 Tòa A1', building: 'Tòa A1', short: 'Sảnh T1 - Tòa A1' },
+      { id: 'Hộp trong suốt - Sảnh tầng 1 Tòa A2', building: 'Tòa A2', short: 'Sảnh T1 - Tòa A2' },
+      { id: 'Hộp trong suốt - Sảnh tầng 1 Tòa A3', building: 'Tòa A3', short: 'Sảnh T1 - Tòa A3' },
+      { id: 'Hộp trong suốt - Cổng Bãi xe', building: 'Bãi xe', short: 'Cổng Bãi xe' },
+      { id: 'Hộp trong suốt - Cửa Thư viện', building: 'Thư viện', short: 'Cửa Thư viện' },
+    ];
+
+    const VOUCHER_OFFERS = [
+      { title: 'Giảm 10.000đ hóa đơn từ 25.000đ', subtitle: 'Áp dụng cho cơm trưa, bánh mì & nước tại Căng-tin trường' },
+      { title: 'Giảm 20% mọi đồ uống Căng-tin', subtitle: 'Áp dụng cho trà sữa, cà phê, trà chanh tại Căng-tin trường' },
+      { title: 'Tặng 1 Trà đá / Trà chanh miễn phí', subtitle: 'Áp dụng khi mua kèm bất kỳ món ăn nào tại Căng-tin' },
+    ];
+
+    let state = {
+      currentTab: 'home',
+      lostSubTab: 'report',
+      selectedLostType: '',
+      selectedLostBuilding: '',
+      selectedFoundType: '',
+      selectedFoundBox: BOX_LOCATIONS[1].id,
+      foundPhotoDataUrl: '',
+      foundItems: [],
+      lostRequests: [],
+      notifications: [],
+      vouchers: [],
+      lastCreatedVoucher: null,
+      lastCreatedFoundItem: null,
+      qrInstance: null,
+      toastTimer: null,
+      isSeedingDefaults: false,
+      hasInitializedRealtime: false,
+    };
+
+    // 2. TẠO ẢNH MINH HỌA TRỰC QUAN BẰNG CANVAS (TỐI ĐA 720PX)
+    function generateMockPhoto(itemType, captionText) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 400;
+      const ctx = canvas.getContext('2d');
+
+      const meta = ITEM_TYPES.find(t => t.id === itemType) || ITEM_TYPES[6];
+
+      const grad = ctx.createLinearGradient(0, 0, 640, 400);
+      grad.addColorStop(0, '#f8fafc');
+      grad.addColorStop(1, meta.bg);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 640, 400);
+
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
+      for (let x = 24; x < 640; x += 32) {
+        for (let y = 24; y < 400; y += 32) {
+          ctx.beginPath();
+          ctx.arc(x, y, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.12)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = '#ffffff';
+      roundRect(ctx, 130, 65, 380, 230, 24);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = meta.color;
+      roundRectTop(ctx, 130, 65, 380, 48, 24);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 18px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('ẢNH CHỤP TẠI TRẠM SMARTBOX', 320, 96);
+
+      ctx.font = '72px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(meta.icon, 320, 198);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 22px Inter, sans-serif';
+      ctx.fillText(itemType.toUpperCase(), 320, 246);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 15px Inter, sans-serif';
+      ctx.fillText(captionText || 'Đã xác nhận thả vào hộp trong suốt', 320, 274);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      roundRect(ctx, 20, 344, 245, 36, 12);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '600 13px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('📷 SmartBox Camera • Bảo mật thông tin', 34, 367);
+
+      return canvas.toDataURL('image/jpeg', 0.72);
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function roundRectTop(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.lineTo(x + w, y + h);
+      ctx.lineTo(x, y + h);
+      ctx.lineTo(x, y + r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    // 3. DỮ LIỆU MẪU BAN ĐẦU
+    function createDefaultFoundItems() {
+      const now = Date.now();
+      return [
+        {
+          type: 'Thẻ xe',
+          boxLocation: 'Hộp trong suốt - Cổng Bãi xe',
+          building: 'Bãi xe',
+          note: 'Thẻ gửi xe máy màu xanh dương, mã số 48** (che 2 số cuối để đối chiếu). Nhặt được gần lối quẹt thẻ.',
+          photo: generateMockPhoto('Thẻ xe', 'Thẻ nhựa xanh dương • Mã số 48**'),
+          createdAt: now - 1000 * 60 * 18,
+        },
+        {
+          type: 'Máy tính cầm tay',
+          boxLocation: 'Hộp trong suốt - Sảnh tầng 1 Tòa A2',
+          building: 'Tòa A2',
+          note: 'Casio fx-580VN X màu đen, mặt sau nắp trượt có dán sticker con mèo nhỏ. Bỏ quên ở phòng 304-A2.',
+          photo: generateMockPhoto('Máy tính cầm tay', 'Casio fx-580VN X • Nắp có sticker mèo'),
+          createdAt: now - 1000 * 60 * 52,
+        },
+        {
+          type: 'Chìa khóa',
+          boxLocation: 'Hộp trong suốt - Sảnh tầng 1 Tòa A1',
+          building: 'Tòa A1',
+          note: 'Chìa khóa xe Honda Vision kèm móc khóa len hình bông hoa màu vàng.',
+          photo: generateMockPhoto('Chìa khóa', 'Chìa khóa Honda + Móc len hoa vàng'),
+          createdAt: now - 1000 * 60 * 135,
+        },
+        {
+          type: 'Tai nghe / Sạc',
+          boxLocation: 'Hộp trong suốt - Cửa Thư viện',
+          building: 'Thư viện',
+          note: 'Hộp tai nghe Bluetooth màu trắng bọc vỏ silicon màu xanh mint, tìm thấy trên bàn tự học tầng 2.',
+          photo: generateMockPhoto('Tai nghe / Sạc', 'Tai nghe không dây • Vỏ silicon xanh mint'),
+          createdAt: now - 1000 * 60 * 240,
+        },
+        {
+          type: 'Thẻ sinh viên',
+          boxLocation: 'Hộp trong suốt - Sảnh tầng 1 Tòa A3',
+          building: 'Tòa A3',
+          note: 'Thẻ sinh viên khóa 2025 kèm dây đeo màu đỏ (đã úp mặt thông tin nhạy cảm).',
+          photo: generateMockPhoto('Thẻ sinh viên', 'Thẻ SV Khóa 2025 • Dây đeo đỏ'),
+          createdAt: now - 1000 * 60 * 320,
+        },
+      ];
+    }
+
+    function createDefaultNotifications() {
+      return [
+        {
+          id: 'notif-welcome',
+          channel: 'Web',
+          title: 'Chào mừng bạn đến với SmartBox!',
+          message: 'Danh sách "Đồ trong hộp" đang đồng bộ trực tiếp qua Firestore. Báo mất, thông báo và voucher lưu riêng trên máy bạn.',
+          read: false,
+          createdAt: Date.now() - 1000 * 60 * 5,
+          itemId: null,
+        }
+      ];
+    }
+
+    // 4. LƯU & ĐỌC DỮ LIỆU CÁ NHÂN (LOCALSTORAGE) + REALTIME FIRESTORE
+    function loadPersonalState() {
+      try {
+        const savedLost = localStorage.getItem(STORAGE_KEYS.LOST_REQUESTS);
+        const savedNotifs = localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS);
+        const savedVouchers = localStorage.getItem(STORAGE_KEYS.VOUCHERS);
+
+        state.lostRequests = savedLost ? JSON.parse(savedLost) : [];
+        state.notifications = savedNotifs ? JSON.parse(savedNotifs) : createDefaultNotifications();
+        state.vouchers = savedVouchers ? JSON.parse(savedVouchers) : [];
+      } catch (err) {
+        console.error('Lỗi đọc localStorage cá nhân:', err);
+        state.lostRequests = [];
+        state.notifications = createDefaultNotifications();
+        state.vouchers = [];
+      }
+    }
+
+    function savePersonalState() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.LOST_REQUESTS, JSON.stringify(state.lostRequests));
+        localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(state.notifications));
+        localStorage.setItem(STORAGE_KEYS.VOUCHERS, JSON.stringify(state.vouchers));
+      } catch (err) {
+        console.warn('Lỗi lưu localStorage cá nhân:', err);
+      }
+    }
+
+    async function seedDefaultFoundItemsToFirestore() {
+      if (state.isSeedingDefaults) return;
+      state.isSeedingDefaults = true;
+      try {
+        const batch = writeBatch(db);
+        const defaults = createDefaultFoundItems();
+        defaults.forEach(item => {
+          const ref = doc(collection(db, FOUND_COLLECTION));
+          batch.set(ref, item);
+        });
+        await batch.commit();
+      } catch (err) {
+        console.error('Lỗi khởi tạo dữ liệu mẫu lên Firestore:', err);
+      } finally {
+        state.isSeedingDefaults = false;
+      }
+    }
+
+    function subscribeFoundItemsRealtime() {
+      const q = query(
+        collection(db, FOUND_COLLECTION),
+        orderBy('createdAt', 'desc'),
+        limit(100)
+      );
+
+      onSnapshot(
+        q,
+        (snapshot) => {
+          if (snapshot.empty && !state.isSeedingDefaults) {
+            seedDefaultFoundItemsToFirestore();
+            return;
+          }
+
+          const prevTopId = state.foundItems[0]?.id;
+          const items = snapshot.docs.map(d => ({
+            id: d.id,
+            ...d.data(),
+          }));
+
+          state.foundItems = items;
+
+          // Nếu có món đồ mới được thêm từ thiết bị khác sau lần tải đầu, báo nhẹ trên giao diện
+          if (state.hasInitializedRealtime && items[0] && items[0].id !== prevTopId) {
+            const newest = items[0];
+            showWebToast(`📦 Mới thả vào hộp: ${newest.type} (${newest.boxLocation})`, '✨');
+          }
+          state.hasInitializedRealtime = true;
+
+          renderHomeItems();
+          renderBrowseItems();
+        },
+        (err) => {
+          console.error('Lỗi lắng nghe Firestore found_items:', err);
+          showWebToast('Không thể kết nối Firestore. Kiểm tra Rules hoặc mạng.', '⚠️');
+        }
+      );
+    }
+
+    // 5. ĐIỀU HƯỚNG & HIỂN THỊ GIAO DIỆN
+    function switchTab(tabName) {
+      state.currentTab = tabName;
+      ['home', 'lost', 'found', 'vouchers'].forEach(id => {
+        const el = document.getElementById(`view-${id}`);
+        if (el) el.classList.toggle('hidden', id !== tabName);
+      });
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.remove('text-sky-600', 'bg-sky-50');
+        btn.classList.add('text-slate-500');
+      });
+      const activeNav = document.getElementById(`nav-${tabName}`);
+      if (activeNav) {
+        activeNav.classList.remove('text-slate-500');
+        activeNav.classList.add('text-sky-600', 'bg-sky-50');
+      }
+
+      if (tabName === 'home') renderHomeItems();
+      if (tabName === 'lost') {
+        setLostSubTab(state.lostSubTab);
+        renderBrowseItems();
+      }
+      if (tabName === 'vouchers') renderVoucherWallet();
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openLostTab(subTab) {
+      state.lostSubTab = subTab || 'report';
+      switchTab('lost');
+    }
+
+    function setLostSubTab(subTab) {
+      state.lostSubTab = subTab;
+      const btnReport = document.getElementById('subtab-lost-report');
+      const btnBrowse = document.getElementById('subtab-lost-browse');
+      const panelReport = document.getElementById('lost-panel-report');
+      const panelBrowse = document.getElementById('lost-panel-browse');
+
+      if (subTab === 'report') {
+        btnReport.className = 'rounded-xl bg-white py-2.5 text-xs font-extrabold text-sky-700 shadow-sm transition';
+        btnBrowse.className = 'rounded-xl py-2.5 text-xs font-bold text-slate-500 transition hover:text-slate-700';
+        panelReport.classList.remove('hidden');
+        panelBrowse.classList.add('hidden');
+      } else {
+        btnBrowse.className = 'rounded-xl bg-white py-2.5 text-xs font-extrabold text-sky-700 shadow-sm transition';
+        btnReport.className = 'rounded-xl py-2.5 text-xs font-bold text-slate-500 transition hover:text-slate-700';
+        panelBrowse.classList.remove('hidden');
+        panelReport.classList.add('hidden');
+        renderBrowseItems();
+      }
+    }
+
+    // 6. RENDER CÁC THÀNH PHẦN FORM
+    function renderSelectorGrids() {
+      const lostGrid = document.getElementById('lost-type-grid');
+      lostGrid.innerHTML = ITEM_TYPES.map(item => `
+        <button type="button" onclick="selectLostType('${item.id}')" data-lost-type="${item.id}"
+          class="lost-type-btn flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-sky-300 active:scale-95">
+          <span class="text-base leading-none">${item.icon}</span>
+          <span class="truncate">${item.label}</span>
+        </button>
+      `).join('');
+
+      const bldGrid = document.getElementById('lost-building-grid');
+      bldGrid.innerHTML = BUILDINGS.map(b => `
+        <button type="button" onclick="selectLostBuilding('${b}')" data-lost-bld="${b}"
+          class="lost-bld-btn rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300 active:scale-95">
+          ${b}
+        </button>
+      `).join('');
+
+      const foundGrid = document.getElementById('found-type-grid');
+      foundGrid.innerHTML = ITEM_TYPES.map(item => `
+        <button type="button" onclick="selectFoundType('${item.id}')" data-found-type="${item.id}"
+          class="found-type-btn flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-teal-300 active:scale-95">
+          <span class="text-base leading-none">${item.icon}</span>
+          <span class="truncate">${item.label}</span>
+        </button>
+      `).join('');
+
+      const boxList = document.getElementById('found-box-list');
+      boxList.innerHTML = BOX_LOCATIONS.map(box => `
+        <button type="button" onclick="selectFoundBox('${box.id}')" data-found-box="${box.id}"
+          class="found-box-btn flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition active:scale-[0.99]">
+          <span class="flex items-center gap-2">
+            <span>📦</span>
+            <span>${box.id}</span>
+          </span>
+          <span class="box-check hidden text-teal-600 font-extrabold">✓</span>
+        </button>
+      `).join('');
+
+      const filterTypeSelect = document.getElementById('filter-type');
+      filterTypeSelect.innerHTML = '<option value="ALL">Tất cả loại đồ</option>' +
+        ITEM_TYPES.map(t => `<option value="${t.id}">${t.icon} ${t.label}</option>`).join('');
+
+      selectFoundBox(state.selectedFoundBox);
+    }
+
+    function selectLostType(typeId) {
+      state.selectedLostType = typeId;
+      document.querySelectorAll('.lost-type-btn').forEach(btn => {
+        const active = btn.dataset.lostType === typeId;
+        btn.className = active
+          ? 'lost-type-btn flex items-center gap-2 rounded-xl border-2 border-sky-500 bg-sky-50 px-3 py-2.5 text-left text-xs font-extrabold text-sky-800 shadow-sm transition'
+          : 'lost-type-btn flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-sky-300';
+      });
+    }
+
+    function selectLostBuilding(bld) {
+      state.selectedLostBuilding = bld;
+      document.querySelectorAll('.lost-bld-btn').forEach(btn => {
+        const active = btn.dataset.lostBld === bld;
+        btn.className = active
+          ? 'lost-bld-btn rounded-xl border-2 border-sky-500 bg-sky-600 px-3 py-2 text-xs font-extrabold text-white shadow-sm transition'
+          : 'lost-bld-btn rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-sky-300';
+      });
+    }
+
+    function selectFoundType(typeId) {
+      state.selectedFoundType = typeId;
+      document.querySelectorAll('.found-type-btn').forEach(btn => {
+        const active = btn.dataset.foundType === typeId;
+        btn.className = active
+          ? 'found-type-btn flex items-center gap-2 rounded-xl border-2 border-teal-500 bg-teal-50 px-3 py-2.5 text-left text-xs font-extrabold text-teal-800 shadow-sm transition'
+          : 'found-type-btn flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-teal-300';
+      });
+    }
+
+    function selectFoundBox(boxId) {
+      state.selectedFoundBox = boxId;
+      document.querySelectorAll('.found-box-btn').forEach(btn => {
+        const active = btn.dataset.foundBox === boxId;
+        const check = btn.querySelector('.box-check');
+        btn.className = active
+          ? 'found-box-btn flex w-full items-center justify-between gap-2 rounded-xl border-2 border-teal-500 bg-teal-50 px-3.5 py-2.5 text-left text-xs font-extrabold text-teal-900 shadow-sm transition'
+          : 'found-box-btn flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-teal-300';
+        if (check) check.classList.toggle('hidden', !active);
+      });
+    }
+
+    function toggleZaloPhoneInput() {
+      const checked = document.getElementById('lost-channel-zalo').checked;
+      document.getElementById('zalo-phone-wrap').classList.toggle('hidden', !checked);
+    }
+
+    // 7. HIỂN THỊ DANH SÁCH ĐỒ TRONG HỘP (TỪ FIRESTORE)
+    function formatRelativeTime(timestamp) {
+      const diffMin = Math.max(0, Math.floor((Date.now() - Number(timestamp || Date.now())) / 60000));
+      if (diffMin < 1) return 'Vừa xong';
+      if (diffMin < 60) return `${diffMin} phút trước`;
+      const diffHour = Math.floor(diffMin / 60);
+      if (diffHour < 24) return `${diffHour} giờ trước`;
+      const d = new Date(Number(timestamp));
+      return `${d.getDate()}/${d.getMonth() + 1} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function buildItemCardHtml(item, highlightTag = '') {
+      const meta = ITEM_TYPES.find(t => t.id === item.type) || ITEM_TYPES[6];
+      const safePhoto = item.photo || generateMockPhoto(item.type, item.boxLocation);
+      return `
+        <div onclick="openItemDetail('${item.id}')" class="group flex cursor-pointer items-center gap-3.5 rounded-2xl border border-slate-100 bg-white p-3 shadow-soft transition hover:border-sky-200 hover:shadow-md active:scale-[0.99]">
+          <div class="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-100 border border-slate-100">
+            <img src="${safePhoto}" alt="${item.type}" class="h-full w-full object-cover transition group-hover:scale-105" />
+            <span class="absolute top-1 left-1 rounded-md bg-white/90 px-1.5 py-0.5 text-[11px] shadow-sm">${meta.icon}</span>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="truncate text-sm font-extrabold text-slate-900">${item.type}</h4>
+              <span class="shrink-0 text-[10px] font-semibold text-slate-400">${formatRelativeTime(item.createdAt)}</span>
+            </div>
+            ${highlightTag ? `<span class="mt-1 inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">${highlightTag}</span>` : ''}
+            <p class="mt-1 flex items-center gap-1 text-[11px] font-bold text-sky-700 truncate">
+              <span>📍</span>
+              <span class="truncate">${item.boxLocation}</span>
+            </p>
+            <p class="mt-0.5 line-clamp-1 text-[11px] text-slate-500">${item.note || 'Đã thả vào hộp trong suốt, ra quan sát trực tiếp.'}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHomeItems() {
+      const countEl = document.getElementById('home-item-count');
+      const listEl = document.getElementById('home-items-list');
+      countEl.textContent = state.foundItems.length;
+
+      const latest = state.foundItems.slice(0, 4);
+      if (latest.length === 0) {
+        listEl.innerHTML = `<div class="rounded-2xl bg-white p-6 text-center text-xs text-slate-400 border border-slate-100">Đang đồng bộ danh sách đồ trong hộp...</div>`;
+        return;
+      }
+      listEl.innerHTML = latest.map(item => buildItemCardHtml(item)).join('');
+    }
+
+    function renderBrowseItems() {
+      const bld = document.getElementById('filter-building').value;
+      const type = document.getElementById('filter-type').value;
+
+      const filtered = state.foundItems.filter(item => {
+        const matchBld = bld === 'ALL' || item.building === bld || (item.boxLocation && item.boxLocation.includes(bld));
+        const matchType = type === 'ALL' || item.type === type;
+        return matchBld && matchType;
+      });
+
+      document.getElementById('browse-count').textContent = filtered.length;
+      const listEl = document.getElementById('browse-items-list');
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="rounded-2xl bg-white p-8 text-center border border-slate-100">
+            <p class="text-2xl">🔍</p>
+            <p class="mt-2 text-xs font-bold text-slate-700">Không có món đồ nào khớp bộ lọc</p>
+            <p class="mt-1 text-[11px] text-slate-400">Bạn có thể chuyển sang tab "Báo mất & Quét" để đăng ký nhận thông báo tự động.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(item => buildItemCardHtml(item)).join('');
+    }
+
+    function resetBrowseFilters() {
+      document.getElementById('filter-building').value = 'ALL';
+      document.getElementById('filter-type').value = 'ALL';
+      renderBrowseItems();
+    }
+
+    function openItemDetail(itemId) {
+      const item = state.foundItems.find(i => i.id === itemId);
+      if (!item) return;
+      const meta = ITEM_TYPES.find(t => t.id === item.type) || ITEM_TYPES[6];
+
+      document.getElementById('detail-img').src = item.photo || generateMockPhoto(item.type, item.boxLocation);
+      document.getElementById('detail-badge').textContent = `${meta.icon} ${item.type}`;
+      document.getElementById('detail-title').textContent = `${item.type} đang ở trong hộp`;
+      document.getElementById('detail-time').textContent = `Cập nhật ${formatRelativeTime(item.createdAt)}`;
+      document.getElementById('detail-box').textContent = item.boxLocation;
+      document.getElementById('detail-note').textContent = item.note || 'Người nhặt không để lại ghi chú thêm.';
+
+      openModal('modal-item');
+    }
+
+    // 8. XỬ LÝ FORM "TÔI BỊ MẤT ĐỒ" (LƯU CỤC BỘ + QUÉT FIRESTORE)
+    function handleLostSubmit(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('lost-form-error');
+      errEl.classList.add('hidden');
+
+      if (!state.selectedLostType) {
+        errEl.textContent = 'Vui lòng chọn loại đồ bạn bị mất.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!state.selectedLostBuilding) {
+        errEl.textContent = 'Vui lòng chọn tòa nhà hoặc khu vực nghi bị mất.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const useZalo = document.getElementById('lost-channel-zalo').checked;
+      const useWeb = document.getElementById('lost-channel-web').checked;
+      const zaloPhone = document.getElementById('lost-zalo-phone').value.trim();
+      const desc = document.getElementById('lost-desc').value.trim();
+
+      if (!useZalo && !useWeb) {
+        errEl.textContent = 'Vui lòng chọn ít nhất 1 kênh nhận thông báo (Zalo hoặc Web).';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const newReq = {
+        id: 'lost-' + Date.now(),
+        type: state.selectedLostType,
+        building: state.selectedLostBuilding,
+        desc: desc,
+        useZalo: useZalo,
+        zaloPhone: zaloPhone || '09xx.xxx.xxx',
+        useWeb: useWeb,
+        createdAt: Date.now(),
+      };
+      state.lostRequests.unshift(newReq);
+
+      const exactMatches = state.foundItems.filter(
+        item => item.type === newReq.type && (item.building === newReq.building || (item.boxLocation && item.boxLocation.includes(newReq.building)))
+      );
+      const sameTypeMatches = state.foundItems.filter(
+        item => item.type === newReq.type && !exactMatches.includes(item)
+      );
+      const sameAreaMatches = state.foundItems.filter(
+        item => item.type !== newReq.type && (item.building === newReq.building || (item.boxLocation && item.boxLocation.includes(newReq.building)))
+      );
+
+      const allMatches = [
+        ...exactMatches.map(i => ({ item: i, tag: '🎯 Khớp cả loại đồ & khu vực' })),
+        ...sameTypeMatches.map(i => ({ item: i, tag: '✅ Trùng loại đồ bạn mất' })),
+        ...sameAreaMatches.map(i => ({ item: i, tag: `📍 Cùng khu vực ${newReq.building}` })),
+      ];
+
+      addNotification({
+        channel: useZalo ? 'Zalo & Web' : 'Web',
+        title: `Đã đăng ký tìm: ${newReq.type}`,
+        message: allMatches.length > 0
+          ? `Tìm thấy ${allMatches.length} món đồ có khả năng trùng khớp trong các hộp tại trường.`
+          : `Hệ thống đang theo dõi ${newReq.type} tại ${newReq.building} và sẽ báo ngay khi có người thả vào hộp.`,
+        itemId: allMatches[0]?.item.id || null,
+      });
+
+      savePersonalState();
+
+      const resBox = document.getElementById('lost-result-box');
+      resBox.classList.remove('hidden');
+
+      const channelText = [
+        useZalo ? `Zalo (${newReq.zaloPhone})` : '',
+        useWeb ? 'Thông báo trên Web' : ''
+      ].filter(Boolean).join(' & ');
+
+      if (allMatches.length > 0) {
+        resBox.innerHTML = `
+          <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+            <div class="flex items-start gap-2.5">
+              <span class="text-xl">🎉</span>
+              <div>
+                <h3 class="text-sm font-extrabold text-emerald-900">Tìm thấy ${allMatches.length} món đồ trùng khớp!</h3>
+                <p class="mt-0.5 text-xs text-emerald-700 leading-relaxed">
+                  Nhấn vào món đồ bên dưới để xem ảnh lớn, vị trí hộp và hướng dẫn nhận lại tại phòng bảo vệ. Hệ thống cũng đã lưu đăng ký báo qua <strong>${channelText}</strong> nếu đây chưa phải đồ của bạn.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div class="space-y-2.5">
+            ${allMatches.map(m => buildItemCardHtml(m.item, m.tag)).join('')}
+          </div>
+        `;
+        showWebToast(`Tìm thấy ${allMatches.length} món đồ có thể là của bạn!`, '🎉');
+      } else {
+        resBox.innerHTML = `
+          <div class="rounded-2xl border border-sky-200 bg-sky-50 p-4 space-y-2">
+            <div class="flex items-start gap-2.5">
+              <span class="text-xl">📡</span>
+              <div>
+                <h3 class="text-sm font-extrabold text-sky-900">Đã lưu yêu cầu & bật cảnh báo tự động</h3>
+                <p class="mt-1 text-xs text-sky-800 leading-relaxed">
+                  Hiện chưa có <strong>${newReq.type}</strong> tại khu vực <strong>${newReq.building}</strong> trên hệ thống. Ngay khi có bạn sinh viên thả món đồ tương tự vào hộp, bạn sẽ nhận thông báo tức thì qua <strong>${channelText}</strong>.
+                </p>
+              </div>
+            </div>
+            <div class="rounded-xl bg-white/80 p-3 text-[11px] text-slate-600 border border-sky-100">
+              💡 <strong>Mẹo:</strong> Vì hộp được làm <strong>trong suốt</strong>, bạn cũng có thể ghé qua sảnh tầng 1 ${newReq.building} để quan sát trực tiếp trường hợp người nhặt vội không quét mã QR.
+            </div>
+          </div>
+        `;
+        showWebToast('Đã lưu tin báo mất & bật thông báo tự động!', '🔔');
+      }
+
+      resBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // 9. XỬ LÝ FORM "TÔI NHẶT ĐƯỢC ĐỒ" (NÉN 720PX + GHI FIRESTORE + VOUCHER LOCAL)
+    function compressImageTo720px(fileOrDataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = function () {
+          const maxW = 720;
+          const scale = Math.min(1, maxW / (img.width || maxW));
+          const targetW = Math.max(1, Math.round((img.width || maxW) * scale));
+          const targetH = Math.max(1, Math.round((img.height || 400) * scale));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        };
+        img.onerror = reject;
+
+        if (typeof fileOrDataUrl === 'string') {
+          img.src = fileOrDataUrl;
+        } else {
+          const reader = new FileReader();
+          reader.onload = (evt) => {
+            img.src = evt.target.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(fileOrDataUrl);
+        }
+      });
+    }
+
+    async function handlePhotoUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const compressedBase64 = await compressImageTo720px(file);
+        setFoundPhotoPreview(compressedBase64);
+      } catch (err) {
+        console.error('Lỗi nén ảnh:', err);
+        showWebToast('Không thể xử lý ảnh này, vui lòng thử ảnh khác.', '⚠️');
+      }
+    }
+
+    function useDemoPhoto() {
+      const chosenType = state.selectedFoundType || 'Thẻ xe';
+      if (!state.selectedFoundType) {
+        selectFoundType('Thẻ xe');
+      }
+      const demoCaption = chosenType === 'Thẻ xe'
+        ? 'Thẻ gửi xe sinh viên • Ảnh demo nhanh'
+        : `Ảnh chụp mẫu: ${chosenType}`;
+      const dataUrl = generateMockPhoto(chosenType, demoCaption);
+      setFoundPhotoPreview(dataUrl);
+      showWebToast(`Đã chèn ảnh mẫu cho "${chosenType}"`, '✨');
+    }
+
+    function setFoundPhotoPreview(dataUrl) {
+      state.foundPhotoDataUrl = dataUrl;
+      document.getElementById('found-photo-preview').src = dataUrl;
+      document.getElementById('photo-empty-state').classList.add('hidden');
+      document.getElementById('photo-preview-state').classList.remove('hidden');
+    }
+
+    function clearPhotoPreview() {
+      state.foundPhotoDataUrl = '';
+      document.getElementById('found-photo-input').value = '';
+      document.getElementById('found-photo-preview').src = '';
+      document.getElementById('photo-preview-state').classList.add('hidden');
+      document.getElementById('photo-empty-state').classList.remove('hidden');
+    }
+
+    function generateVoucherCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return `CANTEEN-${code}`;
+    }
+
+    function formatExpiryDate(daysFromNow) {
+      const d = new Date(Date.now() + daysFromNow * 24 * 60 * 60 * 1000);
+      return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    }
+
+    async function handleFoundSubmit(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('found-form-error');
+      const submitBtn = document.getElementById('btn-submit-found');
+      errEl.classList.add('hidden');
+
+      if (!state.selectedFoundType) {
+        errEl.textContent = 'Vui lòng chọn loại đồ bạn nhặt được.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!state.foundPhotoDataUrl) {
+        errEl.textContent = 'Vui lòng chụp/tải ảnh món đồ hoặc nhấn "Dùng ảnh mẫu" để tiếp tục.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!state.selectedFoundBox) {
+        errEl.textContent = 'Vui lòng chọn vị trí hộp bạn đã thả đồ.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      submitBtn.disabled = true;
+
+      try {
+        const compressedPhoto = await compressImageTo720px(state.foundPhotoDataUrl);
+        const boxObj = BOX_LOCATIONS.find(b => b.id === state.selectedFoundBox) || BOX_LOCATIONS[0];
+        const note = document.getElementById('found-note').value.trim();
+
+        const payload = {
+          type: state.selectedFoundType,
+          boxLocation: boxObj.id,
+          building: boxObj.building,
+          note: note || `Đã thả vào ${boxObj.id}.`,
+          photo: compressedPhoto,
+          createdAt: Date.now(),
+        };
+
+        // Ghi món đồ lên Firestore để mọi người cùng thấy ngay
+        const docRef = await addDoc(collection(db, FOUND_COLLECTION), payload);
+        const newItem = { id: docRef.id, ...payload };
+        state.lastCreatedFoundItem = newItem;
+
+        // Voucher lưu cục bộ trên máy người dùng
+        const offer = VOUCHER_OFFERS[Math.floor(Math.random() * VOUCHER_OFFERS.length)];
+        const newVoucher = {
+          id: 'vc-' + Date.now(),
+          code: generateVoucherCode(),
+          title: offer.title,
+          subtitle: offer.subtitle,
+          expiry: formatExpiryDate(7),
+          saved: false,
+          itemType: newItem.type,
+          createdAt: Date.now(),
+        };
+        state.lastCreatedVoucher = newVoucher;
+
+        const matchedLost = state.lostRequests.find(req => req.type === newItem.type);
+
+        document.getElementById('form-found').classList.add('hidden');
+        document.getElementById('found-success-screen').classList.remove('hidden');
+        renderVoucherTicket(newVoucher, 'voucher-ticket-container', true);
+
+        const headingEl = document.getElementById('match-alert-heading');
+        const subEl = document.getElementById('match-alert-sub');
+
+        if (matchedLost) {
+          headingEl.textContent = `🎯 Đã khớp với tin báo mất "${matchedLost.type}"!`;
+          subEl.textContent = `Hệ thống vừa tự động đẩy thông báo Web & tin nhắn Zalo OA đến bạn bị mất đồ tại ${matchedLost.building}.`;
+          setTimeout(() => triggerDemoLostAlert(newItem), 650);
+        } else {
+          headingEl.textContent = 'Sẵn sàng gửi cảnh báo khi có chủ nhân!';
+          subEl.textContent = 'Nhấn nút bên dưới để xem trước hiệu ứng Thông báo Web và Zalo OA gửi tới người mất (tiện quay video demo).';
+        }
+
+        savePersonalState();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        console.error('Lỗi lưu đồ nhặt được lên Firestore:', err);
+        errEl.textContent = 'Không thể gửi dữ liệu lên Firestore. Vui lòng kiểm tra kết nối mạng hoặc thử lại.';
+        errEl.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+
+    function buildBarcodeSvg() {
+      const bars = [3,1,2,1,4,2,1,3,1,2,3,1,1,2,4,1,2,1,3,2,1,2,1,4,1,2,3,1,2,1,3,1,2,2,1,3];
+      let x = 0;
+      const rects = bars.map((w, idx) => {
+        const rect = idx % 2 === 0 ? `<rect x="${x}" y="0" width="${w * 2}" height="34" fill="#1e293b" rx="0.5"/>` : '';
+        x += w * 2 + 1.5;
+        return rect;
+      }).join('');
+      return `<svg viewBox="0 0 ${x} 34" class="h-8 w-full max-w-[210px]" preserveAspectRatio="none">${rects}</svg>`;
+    }
+
+    function renderVoucherTicket(voucher, containerId, showSaveButton) {
+      const container = document.getElementById(containerId);
+      const isSaved = voucher.saved || state.vouchers.some(v => v.code === voucher.code);
+
+      container.innerHTML = `
+        <div class="relative overflow-hidden rounded-3xl bg-white shadow-lg border border-orange-200/80">
+          <div class="bg-gradient-to-r from-orange-500 via-amber-500 to-orange-500 px-5 pt-4 pb-5 text-white">
+            <div class="flex items-center justify-between">
+              <span class="rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider backdrop-blur-sm">
+                🎟️ Voucher Căng-tin Trường
+              </span>
+              <span class="text-[11px] font-bold text-orange-50">SmartBox Rewards</span>
+            </div>
+            <h4 class="mt-3 text-xl font-extrabold leading-tight">${voucher.title}</h4>
+            <p class="mt-1 text-xs text-orange-50/95">${voucher.subtitle}</p>
+          </div>
+
+          <div class="voucher-notch-left border-r border-orange-200"></div>
+          <div class="voucher-notch-right border-l border-orange-200"></div>
+          <div class="border-t-2 border-dashed border-orange-200"></div>
+
+          <div class="px-5 py-4 space-y-3 bg-gradient-to-b from-orange-50/40 to-white">
+            <div class="flex items-center justify-between rounded-xl bg-orange-50 px-3.5 py-2.5 border border-orange-100">
+              <div>
+                <p class="text-[10px] font-bold uppercase text-orange-500">Mã ưu đãi</p>
+                <p class="text-base font-black tracking-wider text-slate-900">${voucher.code}</p>
+              </div>
+              <button type="button" onclick="copyText('${voucher.code}', 'Đã sao chép mã ${voucher.code}!')" class="rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-orange-600 shadow-sm border border-orange-200 hover:bg-orange-50 active:scale-95">
+                Sao chép
+              </button>
+            </div>
+
+            <div class="flex flex-col items-center pt-1">
+              ${buildBarcodeSvg()}
+              <p class="mt-1.5 text-[11px] font-semibold text-slate-500">Hạn sử dụng: <strong class="text-slate-800">${voucher.expiry}</strong> (7 ngày)</p>
+            </div>
+
+            ${showSaveButton ? `
+              <button id="btn-save-voucher" type="button" onclick="saveCurrentVoucher()"
+                class="flex w-full items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold transition active:scale-[0.98] ${isSaved ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-orange-500 text-white shadow-md shadow-orange-200 hover:bg-orange-600'}">
+                <span>${isSaved ? '✅ Đã lưu vào Ví Voucher' : '💾 Lưu Voucher'}</span>
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function saveCurrentVoucher() {
+      const vc = state.lastCreatedVoucher;
+      if (!vc) return;
+      if (!state.vouchers.some(v => v.code === vc.code)) {
+        vc.saved = true;
+        state.vouchers.unshift(vc);
+        savePersonalState();
+        renderVoucherTicket(vc, 'voucher-ticket-container', true);
+        showWebToast(`Đã lưu mã ${vc.code} vào Ví Voucher!`, '🎟️');
+      } else {
+        showWebToast('Mã Voucher này đã có trong Ví của bạn.', '✅');
+      }
+    }
+
+    function resetFoundForm() {
+      state.selectedFoundType = '';
+      clearPhotoPreview();
+      document.getElementById('found-note').value = '';
+      document.getElementById('found-form-error').classList.add('hidden');
+      document.querySelectorAll('.found-type-btn').forEach(btn => {
+        btn.className = 'found-type-btn flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 transition hover:border-teal-300';
+      });
+      document.getElementById('found-success-screen').classList.add('hidden');
+      document.getElementById('form-found').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderVoucherWallet() {
+      const listEl = document.getElementById('voucher-wallet-list');
+      document.getElementById('voucher-wallet-count').textContent = `${state.vouchers.length} mã`;
+
+      if (state.vouchers.length === 0) {
+        listEl.innerHTML = `
+          <div class="rounded-3xl border border-dashed border-orange-200 bg-white p-8 text-center">
+            <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-3xl">🎟️</div>
+            <h3 class="mt-3 text-sm font-extrabold text-slate-800">Ví Voucher đang trống</h3>
+            <p class="mt-1 text-xs text-slate-500 leading-relaxed">Khi nhặt được đồ thất lạc, hãy báo nhanh trên SmartBox và thả vào hộp trong suốt để nhận Voucher giảm giá Căng-tin nhé!</p>
+            <button onclick="switchTab('found')" class="mt-4 rounded-xl bg-orange-500 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-orange-600">
+              Báo nhặt đồ nhận Voucher ngay
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = state.vouchers.map((vc, idx) => `<div id="wallet-vc-${idx}"></div>`).join('');
+      state.vouchers.forEach((vc, idx) => {
+        renderVoucherTicket(vc, `wallet-vc-${idx}`, false);
+      });
+    }
+
+    // 10. THÔNG BÁO CÁ NHÂN (LOCALSTORAGE)
+    function triggerDemoLostAlert(targetItem) {
+      const item = targetItem || state.lastCreatedFoundItem || state.foundItems[0];
+      if (!item) return;
+
+      const msg = `Có người vừa thả ${item.type} vào ${item.boxLocation}! Nhấn để xem ảnh ngay.`;
+
+      addNotification({
+        channel: 'Zalo OA & Web',
+        title: `Đã tìm thấy ${item.type} khớp yêu cầu!`,
+        message: msg,
+        itemId: item.id,
+      });
+
+      showWebToast(`🔔 Web Push: Có người vừa thả ${item.type} vào ${item.boxLocation}!`, '📲');
+
+      const zaloPopup = document.getElementById('zalo-popup');
+      document.getElementById('zalo-popup-text').textContent = msg;
+      const actionBtn = document.getElementById('zalo-popup-action');
+      actionBtn.onclick = function () {
+        closeZaloPopup();
+        openItemDetail(item.id);
+      };
+      zaloPopup.classList.remove('hidden');
+    }
+
+    function closeZaloPopup() {
+      document.getElementById('zalo-popup').classList.add('hidden');
+    }
+
+    function addNotification({ channel, title, message, itemId }) {
+      state.notifications.unshift({
+        id: 'notif-' + Date.now() + Math.random().toString(16).slice(2, 6),
+        channel: channel || 'Web',
+        title,
+        message,
+        itemId: itemId || null,
+        read: false,
+        createdAt: Date.now(),
+      });
+      savePersonalState();
+      updateNotifBadge();
+    }
+
+    function updateNotifBadge() {
+      const unread = state.notifications.filter(n => !n.read).length;
+      const badge = document.getElementById('notif-badge');
+      if (unread > 0) {
+        badge.textContent = unread > 9 ? '9+' : unread;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function openNotifModal() {
+      hideResetConfirm();
+      renderNotificationsList();
+      openModal('modal-notif');
+    }
+
+    function renderNotificationsList() {
+      const listEl = document.getElementById('notif-list');
+      if (state.notifications.length === 0) {
+        listEl.innerHTML = `<p class="py-8 text-center text-xs text-slate-400">Chưa có thông báo nào.</p>`;
+        return;
+      }
+
+      listEl.innerHTML = state.notifications.map(n => `
+        <div onclick="handleNotificationClick('${n.id}')" class="cursor-pointer rounded-2xl border p-3.5 transition ${n.read ? 'border-slate-100 bg-white' : 'border-sky-200 bg-sky-50/70'}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="rounded-md px-2 py-0.5 text-[10px] font-extrabold ${n.channel.includes('Zalo') ? 'bg-blue-100 text-blue-700' : 'bg-teal-100 text-teal-700'}">
+              ${n.channel}
+            </span>
+            <span class="text-[10px] font-medium text-slate-400">${formatRelativeTime(n.createdAt)}</span>
+          </div>
+          <h4 class="mt-1.5 text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+            ${!n.read ? '<span class="h-2 w-2 rounded-full bg-sky-500 shrink-0"></span>' : ''}
+            <span>${n.title}</span>
+          </h4>
+          <p class="mt-0.5 text-[11px] leading-relaxed text-slate-600">${n.message}</p>
+        </div>
+      `).join('');
+    }
+
+    function handleNotificationClick(notifId) {
+      const notif = state.notifications.find(n => n.id === notifId);
+      if (!notif) return;
+      notif.read = true;
+      savePersonalState();
+      updateNotifBadge();
+      renderNotificationsList();
+
+      if (notif.itemId) {
+        closeModal('modal-notif');
+        openItemDetail(notif.itemId);
+      }
+    }
+
+    function markAllNotificationsRead() {
+      state.notifications.forEach(n => n.read = true);
+      savePersonalState();
+      updateNotifBadge();
+      renderNotificationsList();
+      showWebToast('Đã đánh dấu tất cả thông báo là đã đọc.', '✅');
+    }
+
+    function showResetConfirm() {
+      document.getElementById('reset-demo-default').classList.add('hidden');
+      document.getElementById('reset-demo-confirm').classList.remove('hidden');
+    }
+    function hideResetConfirm() {
+      document.getElementById('reset-demo-confirm').classList.add('hidden');
+      document.getElementById('reset-demo-default').classList.remove('hidden');
+    }
+
+    async function confirmResetDemoData() {
+      const btn = document.getElementById('btn-confirm-reset');
+      btn.disabled = true;
+      state.isSeedingDefaults = true;
+
+      try {
+        // 1. Xóa dữ liệu cá nhân trong localStorage
+        localStorage.removeItem(STORAGE_KEYS.LOST_REQUESTS);
+        localStorage.removeItem(STORAGE_KEYS.NOTIFICATIONS);
+        localStorage.removeItem(STORAGE_KEYS.VOUCHERS);
+
+        // 2. Xóa các tài liệu cũ trong Firestore found_items và ghi lại 5 món mẫu
+        const snap = await getDocs(collection(db, FOUND_COLLECTION));
+        const batch = writeBatch(db);
+        snap.docs.forEach(d => batch.delete(d.ref));
+        createDefaultFoundItems().forEach(item => {
+          const ref = doc(collection(db, FOUND_COLLECTION));
+          batch.set(ref, item);
+        });
+        await batch.commit();
+
+        loadPersonalState();
+        updateNotifBadge();
+        renderVoucherWallet();
+        resetFoundForm();
+        document.getElementById('lost-result-box').classList.add('hidden');
+        closeModal('modal-notif');
+        showWebToast('Đã đặt lại dữ liệu mẫu trên Firestore & máy của bạn!', '🔄');
+      } catch (err) {
+        console.error('Lỗi đặt lại dữ liệu:', err);
+        showWebToast('Có lỗi khi đặt lại dữ liệu Firestore.', '⚠️');
+      } finally {
+        state.isSeedingDefaults = false;
+        btn.disabled = false;
+      }
+    }
+
+    // 11. TẠO & TẢI MÃ QR DÁN LÊN HỘP
+    function getDefaultQrUrl() {
+      const href = window.location.href;
+      if (href && (href.startsWith('http://') || href.startsWith('https://')) && href.length < 180) {
+        return href;
+      }
+      return 'https://smartbox-sinhvien.vn/tram-tim-do';
+    }
+
+    function openQrModal() {
+      const input = document.getElementById('qr-custom-url');
+      if (!input.value.trim()) {
+        input.value = getDefaultQrUrl();
+      }
+      openModal('modal-qr');
+      renderQrCode(input.value.trim());
+    }
+
+    function regenerateQrFromInput() {
+      const url = document.getElementById('qr-custom-url').value.trim();
+      if (!url) {
+        showWebToast('Vui lòng nhập đường dẫn hợp lệ để tạo mã QR.', '⚠️');
+        return;
+      }
+      renderQrCode(url);
+      showWebToast('Đã cập nhật mã QR mới!', '✅');
+    }
+
+    function renderQrCode(urlText) {
+      const wrap = document.getElementById('qrcode-canvas-wrap');
+      const label = document.getElementById('qr-current-url-label');
+      wrap.innerHTML = '';
+      label.textContent = urlText;
+
+      try {
+        if (typeof QRCode !== 'undefined') {
+          state.qrInstance = new QRCode(wrap, {
+            text: urlText,
+            width: 176,
+            height: 176,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.H,
+          });
+        } else {
+          wrap.innerHTML = `<div class="p-4 text-center text-xs text-slate-500">Đang tải thư viện mã QR... Vui lòng kiểm tra kết nối mạng.</div>`;
+        }
+      } catch (err) {
+        console.error('Lỗi tạo QR:', err);
+        wrap.innerHTML = `<div class="p-4 text-center text-xs text-rose-500">Link quá dài để tạo mã QR, hãy rút gọn đường dẫn.</div>`;
+      }
+    }
+
+    function downloadQrPoster() {
+      const wrap = document.getElementById('qrcode-canvas-wrap');
+      const qrCanvas = wrap.querySelector('canvas');
+      const qrImg = wrap.querySelector('img');
+      const source = qrCanvas || qrImg;
+
+      if (!source) {
+        showWebToast('Chưa có mã QR để tải xuống.', '⚠️');
+        return;
+      }
+
+      const poster = document.createElement('canvas');
+      poster.width = 520;
+      poster.height = 660;
+      const ctx = poster.getContext('2d');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, poster.width, poster.height);
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(14, 14, poster.width - 28, poster.height - 28);
+
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(14, 14, poster.width - 28, 108);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 28px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SMARTBOX - TRẠM TÌM ĐỒ', 260, 62);
+      ctx.font = '600 16px Inter, sans-serif';
+      ctx.fillText('Hộp Thu Gom Trong Suốt Cho Sinh Viên', 260, 94);
+
+      ctx.drawImage(source, 110, 160, 300, 300);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 20px Inter, sans-serif';
+      ctx.fillText('NHẶT ĐƯỢC ĐỒ? CHỈ MẤT 5 GIÂY!', 260, 510);
+
+      ctx.fillStyle = '#ea580c';
+      ctx.font = '700 17px Inter, sans-serif';
+      ctx.fillText('Quét mã QR • Chụp ảnh • Nhận Voucher Căng-tin', 260, 545);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '500 14px Inter, sans-serif';
+      ctx.fillText('Hoặc nếu đang vội, bạn chỉ cần thả thẳng đồ vào khe hộp', 260, 582);
+
+      const urlLabel = document.getElementById('qr-custom-url').value.trim();
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 12px Inter, sans-serif';
+      ctx.fillText(urlLabel.slice(0, 55), 260, 620);
+
+      const link = document.createElement('a');
+      link.download = 'SmartBox-QR-Dan-Hop.png';
+      link.href = poster.toDataURL('image/png');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      showWebToast('Đã tải ảnh Mã QR sẵn sàng để in dán lên hộp!', '⬇️');
+    }
+
+    function copyQrUrl() {
+      const url = document.getElementById('qr-custom-url').value.trim();
+      copyText(url, 'Đã sao chép đường dẫn trạm SmartBox!');
+    }
+
+    // 12. TIỆN ÍCH CHUNG
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+      }
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+    }
+
+    function showWebToast(message, icon = '🔔') {
+      const toast = document.getElementById('web-toast');
+      document.getElementById('web-toast-icon').textContent = icon;
+      document.getElementById('web-toast-text').textContent = message;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 3600);
+    }
+
+    function copyText(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showWebToast(successMsg || 'Đã sao chép!', '📋');
+      } catch (err) {
+        showWebToast('Không thể sao chép tự động, vui lòng bôi đen thủ công.', '⚠️');
+      }
+      document.body.removeChild(ta);
+    }
+
+    ['modal-qr', 'modal-notif', 'modal-item'].forEach(modalId => {
+      const el = document.getElementById(modalId);
+      el.addEventListener('click', (e) => {
+        if (e.target === el) closeModal(modalId);
+      });
+    });
+
+    // Gắn các hàm gọi từ thuộc tính onclick / onsubmit của HTML lên window
+    Object.assign(window, {
+      switchTab,
+      openLostTab,
+      setLostSubTab,
+      selectLostType,
+      selectLostBuilding,
+      selectFoundType,
+      selectFoundBox,
+      toggleZaloPhoneInput,
+      renderBrowseItems,
+      resetBrowseFilters,
+      openItemDetail,
+      handleLostSubmit,
+      handlePhotoUpload,
+      useDemoPhoto,
+      clearPhotoPreview,
+      handleFoundSubmit,
+      saveCurrentVoucher,
+      resetFoundForm,
+      triggerDemoLostAlert,
+      closeZaloPopup,
+      openNotifModal,
+      handleNotificationClick,
+      markAllNotificationsRead,
+      showResetConfirm,
+      hideResetConfirm,
+      confirmResetDemoData,
+      openQrModal,
+      regenerateQrFromInput,
+      downloadQrPoster,
+      copyQrUrl,
+      closeModal,
+      copyText,
+    });
+
+    // 13. KHỞI TẠO ỨNG DỤNG
+    window.addEventListener('DOMContentLoaded', () => {
+      loadPersonalState();
+      renderSelectorGrids();
+      updateNotifBadge();
+      switchTab('home');
+      subscribeFoundItemsRealtime();
+    });
+  </script>
+</body>
+</html>
